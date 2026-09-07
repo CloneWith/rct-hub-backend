@@ -1,4 +1,6 @@
 .env
+.env.*
+!.env.example
 
 # IDE configurations
 .idea/
@@ -18,6 +20,7 @@ vendor/
 dist/
 build/
 output/
+out/
 
 # Logs and others
 logs/
@@ -31,3 +34,10 @@ coverage.out
 .agents/
 .workbuddy/
 /.gocache
+
+# Deploy artifacts (intentionally not committed)
+deploy/env/*.env
+!deploy/env/*.example
+deploy/certs/
+*.pem
+backups/

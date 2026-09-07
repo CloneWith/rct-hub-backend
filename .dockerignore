@@ -1,0 +1,34 @@
+.git
+.idea
+.vscode
+.workbuddy
+.agents
+.github
+.workbuddy
+*.md
+!cmd/server/main.go
+!cmd/initdb/main.go
+README.md
+LICENSE
+AGENTS_FRONTEND.md
+
+# Local artifacts
+.env
+.env.*
+!.env.example
+.env.prod
+*.log
+logs/
+bin/
+dist/
+build/
+out/
+coverage.html
+coverage.out
+
+# Test/cache
+.gocache
+.gosum
+*.test
+*.out
+tests/fixtures/bin

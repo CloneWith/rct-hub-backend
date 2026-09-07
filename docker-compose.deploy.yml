@@ -1,0 +1,97 @@
+# Production deployment overlay.
+#
+# Use case:
+#   - Aliyun ECS hosts this Compose file, with Baota Panel + nginx already
+#     running on 80/443. Both services here bind 127.0.0.1 only — public
+#     traffic flows through Baota's reverse-proxy.
+#   - MongoDB and Redis are NOT defined here; they come from ApsaraDB for
+#     MongoDB and ApsaraDB for Redis. Connection info (with username/password)
+#     lives in ./deploy/env/backend.env (never committed).
+#   - For local dev with self-contained Mongo+Redis, use ./docker-compose.yml
+#     (the original `make docker-up` workflow).
+#
+# Usage:
+#   cp deploy/env/backend.env.example  deploy/env/backend.env
+#   cp deploy/env/frontend.env.example deploy/env/frontend.env
+#   # fill Aliyun values (see deploy/aliyun-prerequisites.md)
+#   bash deploy/scripts/inspect.sh                              # pre-flight
+#   docker compose -f docker-compose.deploy.yml \
+#       --env-file deploy/env/backend.env up -d backend
+#   docker compose -f docker-compose.deploy.yml \
+#       --env-file deploy/env/backend.env up -d frontend
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "10"
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: rcthub-backend:prod
+    container_name: rcthub-backend
+    restart: unless-stopped
+    env_file:
+      - ./deploy/env/backend.env
+    # 127.0.0.1 only — Baota nginx upstream hits it.
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./logs:/var/log/rcthub
+      - ./deploy/certs:/etc/ssl/rcthub:ro
+    extra_hosts:
+      - "rct-mongo:${MONGO_INTERNAL_HOST:-127.0.0.1}"
+      - "rct-redis:${REDIS_INTERNAL_HOST:-127.0.0.1}"
+    healthcheck:
+      # distroless has no shell/curl; rely on host-side `inspect.sh` /
+      # Baota monitoring instead.
+      test: ["CMD-SHELL", "exit 0"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 1024M
+        reservations:
+          cpus: "0.5"
+          memory: 256M
+    logging: *default-logging
+
+  frontend:
+    # Built from the sibling rct-hub repo. The path is resolved relative
+    # to this compose file. Override with FRONTEND_BUILD_CONTEXT if the
+    # layout differs.
+    build:
+      context: ${FRONTEND_BUILD_CONTEXT:-../rct-hub}
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_BASE: ${NEXT_PUBLIC_API_BASE:-https://api.example.com}
+        NEXT_PUBLIC_WS_BASE: ${NEXT_PUBLIC_WS_BASE:-wss://api.example.com}
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-https://www.example.com}
+    image: rct-hub:prod
+    container_name: rct-hub-frontend
+    restart: unless-stopped
+    env_file:
+      - ./deploy/env/frontend.env
+    # 127.0.0.1 only — Baota nginx upstream hits it.
+    ports:
+      - "127.0.0.1:3000:3000"
+    healthcheck:
+      test: ["CMD-SHELL", "exit 0"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 768M
+        reservations:
+          cpus: "0.3"
+          memory: 192M
+    logging: *default-logging

@@ -1,4 +1,4 @@
-.PHONY: verify dev test test-integration test-redis-integration lint build run docker-up docker-down initdb initdb-seed initdb-drop initdb-admin generate fixtures matchlab matchmock graphql-compat
+.PHONY: verify dev test test-integration test-redis-integration lint build run docker-up docker-down initdb initdb-seed initdb-drop initdb-admin generate fixtures matchlab matchmock graphql-compat deploy-build deploy-up deploy-up-backend deploy-up-frontend deploy-down deploy-restart deploy-logs deploy-tail deploy-shell deploy-backup deploy-ps
 
 # Load environment variables from .env if it exists
 ifneq (,$(wildcard .env))
@@ -71,3 +71,46 @@ matchmock:
 
 graphql-compat:
 	go run ./tools/graphqlcompat
+
+# -----------------------------------------------------------------------------
+# Production deployment (Aliyun ECS)
+# Use these targets when MongoDB/Redis come from ApsaraDB and the backend
+# runs as a single container behind nginx. Configuration lives in
+# deploy/env/backend.env (never committed).
+# -----------------------------------------------------------------------------
+DEPLOY_COMPOSE ?= docker compose -f docker-compose.deploy.yml --env-file deploy/env/backend.env
+
+deploy-build:
+	$(DEPLOY_COMPOSE) build
+
+deploy-up:
+	$(DEPLOY_COMPOSE) up -d
+	@echo "→ run \`make deploy-tail\` to follow logs"
+	@echo "→ run \`make deploy-ps\` to see container status"
+
+deploy-up-backend:
+	$(DEPLOY_COMPOSE) up -d backend
+
+deploy-up-frontend:
+	$(DEPLOY_COMPOSE) up -d frontend
+
+deploy-down:
+	$(DEPLOY_COMPOSE) down
+
+deploy-restart:
+	$(DEPLOY_COMPOSE) restart
+
+deploy-logs:
+	$(DEPLOY_COMPOSE) logs --tail=200
+
+deploy-tail:
+	$(DEPLOY_COMPOSE) logs -f
+
+deploy-shell:
+	docker exec -it rcthub-backend /bin/sh || true
+
+deploy-backup:
+	bash deploy/scripts/backup.sh
+
+deploy-ps:
+	$(DEPLOY_COMPOSE) ps

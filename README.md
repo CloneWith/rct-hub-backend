@@ -243,6 +243,50 @@ after five failed attempts. An explicit Bancho rejection stops immediately.
 Both cases remain visible through `ircJobs`; `automaticRetry` tells the referee
 whether another attempt is scheduled, and `retryIRCJob` resumes a parked job.
 
+## Deployment on Aliyun
+
+The repo ships a deployment overlay designed for short-notice tournament
+operations on **Aliyun ECS + ApsaraDB for MongoDB + ApsaraDB for Redis**:
+
+```bash
+cp deploy/env/backend.env.example deploy/env/backend.env
+$EDITOR deploy/env/backend.env                      # fill Aliyun values
+bash deploy/scripts/inspect.sh                      # verify connectivity
+make deploy-build
+bash deploy/scripts/deploy.sh up                    # creates container, runs initdb
+sudo cp deploy/nginx/rct.conf /etc/nginx/sites-available/
+sudo ln -s /etc/nginx/sites-available/rct.conf /etc/nginx/sites-enabled/
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+The full operator guide (race-day playbook, backups, rollback) lives in
+[`deploy/README.md`](deploy/README.md). Highlights:
+
+- **MongoDB must be a replica set.** ApsaraDB for MongoDB ships that way; a
+  single-node setup will fail closed at boot (`VerifySchema`).
+- **Redis must be reachable from every backend instance** (and the same DB
+  number), or Bancho IRC single-flight ACK coordination breaks.
+- **`JWT_SECRET` is set once and stays** — rotating it invalidates all live
+  sessions. Use `openssl rand -base64 48` to generate.
+- **Frontend** runs Next.js standalone output (`output: "standalone"`); its
+  Dockerfile lives in the `rct-hub` repo and shares the same env template
+  (`deploy/env/frontend.env.example`).
+
+### Production Make Targets
+
+| Target | What it does |
+|---|---|
+| `make deploy-build` | Build the multi-stage image (distroless) |
+| `make deploy-up` | Start the container, run `initdb` if DB is empty |
+| `make deploy-down` | Stop and remove the container |
+| `make deploy-logs` | Show recent logs |
+| `make deploy-tail` | Follow logs |
+| `make deploy-backup` | Run mongodump → `./backups/<timestamp>/` |
+| `make deploy-ps` | Container status |
+
+> Roadmap item "Dockerfile & CI" is fulfilled by the artifacts in this repo.
+> See `Dockerfile`, `docker-compose.deploy.yml`, and the `deploy/` tree.
+
 ### Beatmap metadata refresh
 
 Formal pool slots expose `metadataStatus`, `metadataAttempts`,
